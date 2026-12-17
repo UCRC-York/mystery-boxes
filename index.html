@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mystery question boxes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<script>
+/* ===== PASTE YOUR FIREBASE CONFIG HERE (see README) ===== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyApmeUWE2ui1k1IAnEFYswaUIas7WmgZ5Y",
+  authDomain: "mystery-boxes-ucrc.firebaseapp.com",
+  databaseURL: "https://mystery-boxes-ucrc-default-rtdb.firebaseio.com",
+  projectId: "mystery-boxes-ucrc",
+  appId: "1:72791998855:web:e81b0dd7ea790875e9d322"
+};
+/* ======================================================== */
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#fff8e7;--panel:#ffffff;--ink:#1f2a44;--soft:#5b6478;--line:#1f2a4426;--chip:#1f2a440f;--shadow:#e8c98a;--deep:#1f2a44;--box:#ff5a5f;--rib:#fff1c9;--gold:#ffc93c;--accInk:#3a2600}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;margin:0}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.wrap{max-width:1400px;margin:0 auto;padding:20px 16px 40px}
+.hide{display:none!important}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid currentColor;background:transparent;color:var(--ink);font-weight:800}
+.btn.go{background:var(--gold);border-color:var(--gold);color:var(--accInk)}
+.btn:disabled{opacity:.4;cursor:default}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 0}
+/* boxes */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px}
+.bx{position:relative;aspect-ratio:1;border:0;border-radius:12px;color:var(--box);
+background:linear-gradient(90deg,transparent 43%,var(--rib) 43% 57%,transparent 57%),linear-gradient(transparent 43%,var(--rib) 43% 57%,transparent 57%),var(--box);
+box-shadow:0 6px 0 var(--shadow);transition:transform .15s,opacity .3s}
+.bx:not(:disabled):hover{transform:translateY(-4px)}
+.num{position:absolute;inset:0;margin:auto;width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font:700 19px Fredoka,sans-serif}
+.tag{position:absolute;left:6px;right:6px;bottom:6px;background:#fff;color:var(--deep);font:800 13px/1.3 Nunito,sans-serif;border-radius:6px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx.claimed{background:linear-gradient(90deg,transparent 43%,var(--box) 43% 57%,transparent 57%),linear-gradient(transparent 43%,var(--box) 43% 57%,transparent 57%),var(--gold);color:var(--accInk);cursor:default}
+.bx.claimed .num{top:-26px}
+.bx.mine{box-shadow:0 0 0 4px var(--ink),0 6px 0 var(--shadow)}
+.bx.win{background:#fff;color:var(--deep);box-shadow:0 0 0 4px var(--gold),0 6px 0 var(--shadow);display:grid;place-content:center;gap:2px;padding:8px;text-align:center}
+.bx.win .num,.bx.win .tag{display:none}
+.bx.win small{font:700 12px Nunito,sans-serif;color:var(--box)}
+.bx.win strong{font:700 17px/1.1 Fredoka,sans-serif;overflow-wrap:anywhere}
+.bx.dim{opacity:.35}
+.pickable .bx:not(:disabled){animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ================= TEACHER VIEW ================= -->
+<style>
+header{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between;margin-bottom:18px}
+h1{font-size:clamp(32px,5vw,52px);font-weight:700}
+.sub{color:var(--soft);margin:8px 0 0;max-width:60ch;font-size:17px}
+.stat{text-align:end}
+.stat b{display:block;font:700 clamp(40px,6vw,64px)/1 Fredoka,sans-serif;color:var(--box)}
+.stat span{color:var(--soft);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.side{background:var(--panel);box-shadow:0 2px 0 var(--line);border-radius:16px;padding:16px}
+.side h3{font-size:20px}
+.qr{background:#fff;border:1px solid var(--line);padding:10px;border-radius:10px;width:max-content;margin:10px auto 4px}
+.qr img,.qr canvas{display:block}
+.code{text-align:center;font:700 28px Fredoka,sans-serif;letter-spacing:.08em;color:var(--box)}
+.link{font-size:12px;color:var(--soft);overflow-wrap:anywhere;text-align:center;margin:0}
+.players{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pl{display:inline-flex;align-items:center;border-radius:999px;background:var(--chip);border:2px solid var(--line)}
+.pl button{background:none;border:0;color:var(--ink);min-height:40px;padding:0 6px 0 14px;font-weight:800}
+.pl .x{padding:0 12px 0 6px;color:var(--soft);font-weight:400}
+.pl.can{background:var(--gold);border-color:var(--box)}
+.pl.can button{color:var(--accInk)}
+.pl em{font-style:normal;font-weight:400;opacity:.75;margin-inline-start:4px}
+.live{font-size:13px;margin-top:10px;color:var(--soft)}
+.note{color:var(--soft);font-size:14px;margin-top:18px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+summary{font:700 20px Fredoka,sans-serif;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px;margin-top:10px}
+.set label{display:block;font-weight:800;margin-bottom:6px}
+.set input[type=text],.set input[type=number],.set textarea{width:100%;font:16px Nunito,sans-serif;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink)}
+.set textarea{min-height:120px;resize:vertical}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}
+.chk input{width:22px;height:22px;accent-color:var(--box)}
+</style>
+<div class="wrap hide" id="host">
+<header>
+  <div>
+    <h1 id="title">Ask a question, claim a box</h1>
+    <p class="sub" id="sub">Every question earns a mystery box. Prizes are hidden in some of them, and nobody sees which until the end.</p>
+  </div>
+  <div class="stat"><b id="count">0</b><span id="countLbl">questions asked</span></div>
+</header>
+<div class="bar">
+  <button class="btn go" id="revealBtn" type="button">Reveal the prizes</button>
+  <button class="btn" id="undoBtn" type="button">Undo last claim</button>
+  <button class="btn" id="moreBtn" type="button">Add 10 boxes</button>
+  <button class="btn" id="bigQrBtn" type="button">Show join QR big</button>
+</div>
+<div class="main">
+  <div>
+    <div class="grid" id="grid" aria-label="Mystery boxes"></div>
+    <p class="note" id="note"></p>
+  </div>
+  <aside class="side" id="side">
+    <h3>Join on your phone</h3>
+    <div class="qr" id="qr"></div>
+    <div class="code" id="codeTxt">····</div>
+    <p class="link" id="linkTxt"></p>
+    <h3 style="margin-top:18px">Players <span id="pCount" style="color:var(--soft);font-size:16px"></span></h3>
+    <p class="hint">After a student asks a question, tap their name. Their phone lights up so they can pick a box.</p>
+    <div class="players" id="players"></div>
+    <p class="live" id="liveTxt">Connecting…</p>
+  </aside>
+</div>
+<style>
+.sws{display:flex;flex-wrap:wrap;gap:10px}
+.sw{width:48px;height:48px;border-radius:50%;border:3px solid var(--line);padding:0}
+.sw[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 3px var(--gold)}
+</style>
+<details id="setup">
+  <summary>Setup</summary>
+  <div class="set">
+    <div>
+      <label for="evTitle">Event name</label>
+      <input id="evTitle" type="text" maxlength="60" placeholder="Ask a question, claim a box">
+      <p class="hint">Shown as the big heading here and on students' phones. Leave blank for the default.</p>
+    </div>
+    <div>
+      <label for="evSub">Subtitle</label>
+      <input id="evSub" type="text" maxlength="160" placeholder="Every question earns a mystery box…">
+      <p class="hint">Leave blank to show how many prizes are hidden.</p>
+    </div>
+    <div>
+      <label id="themeLbl">Theme</label>
+      <div class="sws" id="themes" role="group" aria-labelledby="themeLbl"></div>
+      <p class="hint" id="themeName"></p>
+    </div>
+  </div>
+  <div class="set" style="margin-top:22px">
+    <div>
+      <label for="nBoxes">Number of boxes</label>
+      <input id="nBoxes" type="number" min="3" max="120" value="30">
+      <p class="hint">Aim for about the number of questions you expect. A prize in an unclaimed box goes to a lucky draw among the claimed boxes.</p>
+      <p class="hint" id="applyNote"></p>
+    </div>
+    <div>
+      <label for="prizeList">Prizes, one per line</label>
+      <textarea id="prizeList">Prize 1
+Prize 2
+Prize 3</textarea>
+      <p class="hint">The first prize on the list is revealed last.</p>
+    </div>
+    <div>
+      <label class="chk"><input id="unique" type="checkbox" checked> One prize per student</label>
+      <p class="hint">If a student's box wins twice, the extra prize goes to a lucky draw among everyone else.</p>
+      <button class="btn go" id="newBtn" type="button" style="margin-top:12px">Start a new game</button>
+      <p class="hint">Hides the prizes again in new random boxes and clears all claims. Joined players stay joined, and the QR code stays the same.</p>
+    </div>
+  </div>
+</details>
+</div>
+
+<!-- ================= STUDENT VIEW ================= -->
+<style>
+.pw{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+.pw h1{font-size:clamp(30px,8vw,44px)}
+.panel{background:var(--panel);box-shadow:0 2px 0 var(--line);border-radius:18px;padding:20px;margin:16px 0}
+.panel input{width:100%;font:18px Nunito,sans-serif;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:#fff;color:var(--deep);margin:10px 0 14px}
+.status{font:700 clamp(24px,6vw,32px)/1.15 Fredoka,sans-serif}
+.status.turn{color:var(--box)}
+.mybox{color:var(--soft);margin:8px 0 0}
+.pw .grid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:10px}
+.pw .num{width:34px;height:34px;font-size:15px}
+.pw .bx.claimed .num{top:-14px}
+.pw .tag{display:none}
+.rev p{margin:6px 0}
+.won{font:700 clamp(30px,8vw,44px)/1.1 Fredoka,sans-serif;color:var(--box);margin-top:10px}
+</style>
+<div class="pw hide" id="player">
+  <h1 id="pTitle">Mystery boxes</h1>
+  <div class="panel hide" id="joinPanel">
+    <h2 style="font-size:24px">What's your name?</h2>
+    <p class="hint">Use the name your professor will recognize.</p>
+    <input id="myName" maxlength="30" autocomplete="name" placeholder="First and last name">
+    <button class="btn go" id="joinBtn" type="button">Join the game</button>
+    <p class="hint" id="joinErr"></p>
+  </div>
+  <div class="hide" id="playPanel">
+    <div class="panel">
+      <div class="status" id="pStatus">Connecting…</div>
+      <p class="mybox" id="pMine"></p>
+    </div>
+    <div class="grid" id="pGrid"></div>
+    <div class="panel rev hide" id="pRev"></div>
+  </div>
+</div>
+
+<!-- ================= DIALOG ================= -->
+<style>
+.ov{position:fixed;inset:0;background:#06170fdd;display:none;place-items:center;padding:16px;z-index:9}
+.ov.on{display:grid}
+.card{background:#fff;color:var(--deep);border-radius:20px;padding:28px 24px;width:min(560px,100%);text-align:center;box-shadow:0 20px 60px #0008;max-height:100%;overflow:auto}
+.card h2{font-size:clamp(28px,4vw,40px)}
+.card p{margin:10px 0 0}
+.card input{width:100%;font:18px Nunito,sans-serif;padding:12px 14px;border-radius:12px;border:2px solid #0b2a1e40;margin-top:16px;color:var(--deep);background:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
+.card .btn{border-color:var(--deep);color:var(--deep)}
+.card .btn.go{background:var(--box);border-color:var(--box);color:#fff}
+.big{font:700 clamp(36px,7vw,64px)/1.05 Fredoka,sans-serif;color:var(--box);margin-top:8px;overflow-wrap:anywhere}
+.gift{width:110px;height:110px;margin:14px auto 0;border-radius:14px;background:linear-gradient(90deg,transparent 43%,var(--rib) 43% 57%,transparent 57%),linear-gradient(transparent 43%,var(--rib) 43% 57%,transparent 57%),var(--box);display:grid;place-items:center;font:700 30px Fredoka,sans-serif;color:#fff}
+.gift.shake{animation:sh .5s ease-in-out infinite}
+@keyframes sh{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) scale(1.05)}75%{transform:rotate(7deg) scale(1.05)}}
+.small{font-size:15px;color:#335a49}
+#bigQr{background:#fff;padding:14px;border-radius:12px;width:max-content;margin:16px auto 0}
+</style>
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="card" id="card"></div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LIVE=typeof firebase!=='undefined'&&FIREBASE_CONFIG.apiKey&&!FIREBASE_CONFIG.apiKey.startsWith('PASTE');
+const GAME=(new URLSearchParams(location.search).get('g')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+let db=null, uid=null;
+const THEMES={
+  sunshine:{name:'Sunshine',bg:'#fff8e7',ink:'#1f2a44',soft:'#5b6478',shadow:'#e8c98a',box:'#ff5a5f',rib:'#fff1c9',gold:'#ffc93c',accInk:'#3a2600'},
+  sky:{name:'Sky',bg:'#eaf6ff',ink:'#12324a',soft:'#4d6b80',shadow:'#b9d9ef',box:'#2f80ed',rib:'#ffe27a',gold:'#ffd23f',accInk:'#3a2600'},
+  mint:{name:'Mint',bg:'#e9fbf3',ink:'#133a2e',soft:'#4b6e61',shadow:'#b6e6cf',box:'#0ca678',rib:'#fff3c4',gold:'#ffb703',accInk:'#3a2600'},
+  bubblegum:{name:'Bubblegum',bg:'#fff0f6',ink:'#4a1530',soft:'#7d4d63',shadow:'#f5c2d7',box:'#e64980',rib:'#ffe8a3',gold:'#ffd43b',accInk:'#3a2600'},
+  lavender:{name:'Lavender',bg:'#f3f0ff',ink:'#2b2257',soft:'#5f5885',shadow:'#d0c7f5',box:'#7048e8',rib:'#ffe066',gold:'#ffd43b',accInk:'#3a2600'},
+  citrus:{name:'Citrus',bg:'#fffbe6',ink:'#3a2a00',soft:'#6b5a2a',shadow:'#f2d98a',box:'#fd7e14',rib:'#fff4cc',gold:'#94d82d',accInk:'#1f3300'}
+};
+function applyTheme(key){
+  const t=THEMES[key]||THEMES.sunshine, r=document.documentElement.style;
+  for(const k of ['bg','ink','soft','shadow','box','rib','gold','accInk'])r.setProperty('--'+k,t[k]);
+  r.setProperty('--deep',t.ink);r.setProperty('--line',t.ink+'26');r.setProperty('--chip',t.ink+'0f');
+}
+
+async function connect(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  await firebase.auth().signInAnonymously();
+  uid=firebase.auth().currentUser.uid;
+  db=firebase.database();
+}
+
+const ov=$('ov'), card=$('card');
+let locked=false;
+const open=(h,lock)=>{card.innerHTML=h;locked=!!lock;ov.classList.add('on');const f=card.querySelector('input,.go');f&&f.focus()};
+const close=()=>{ov.classList.remove('on');locked=false};
+ov.addEventListener('keydown',e=>{if(e.key==='Escape'&&!locked)close()});
+ov.addEventListener('click',e=>{if(e.target===ov&&!locked)close()});
+
+if(GAME) player(); else host();
+
+/* =================================================== TEACHER */
+function host(){
+  $('host').classList.remove('hide');
+  const KEY='mystery-boxes-host-v2';
+  const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const newCode=()=>Array.from({length:4},()=>CH[Math.floor(Math.random()*CH.length)]).join('');
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const fresh=(n,prizes,unique,code)=>({code:code||newCode(),n,prizes,unique,slots:shuffle([...Array(n).keys()]).slice(0,prizes.length),claims:{},order:[],rev:[],started:false,permits:{}});
+  let S, base=null, players={}, pend=null, armNew=false;
+  try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
+  if(!S||!Array.isArray(S.slots))S=fresh(30,['Prize 1','Prize 2','Prize 3'],true);
+  S.permits=S.permits||{};
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+  const look=()=>({title:S?.title||'',sub:S?.sub||'',theme:THEMES[S?.theme]?S.theme:'sunshine'});
+  function swatches(){
+    $('themes').innerHTML=Object.entries(THEMES).map(([k,t])=>`<button class="sw" type="button" data-t="${k}" aria-pressed="${(THEMES[S.theme]?S.theme:'sunshine')===k}" aria-label="${t.name}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg} 50%,${t.box} 50%)"></button>`).join('');
+    $('themeName').textContent=(THEMES[S.theme]||THEMES.sunshine).name;
+  }
+  function rebuildIfUnplayed(){
+    const n=Math.max(3,Math.min(120,parseInt($('nBoxes').value,10)||30));
+    let prizes=$('prizeList').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,n);
+    if(!prizes.length)prizes=['Prize 1'];
+    if(n===S.n&&prizes.join('\n')===S.prizes.join('\n')&&$('unique').checked===S.unique)return;
+    if(!S.order.length&&!S.started){S=Object.assign(fresh(n,prizes,$('unique').checked,S.code),look());$('applyNote').textContent='Applied.';draw()}
+    else $('applyNote').textContent='Boxes have been claimed, so this applies when you start a new game.';
+  }
+  const keyOf=c=>c.uid||('n:'+c.name.trim().toLowerCase());
+
+  function publish(){
+    if(!base)return;
+    const claims={};
+    for(const b in S.claims){const c=S.claims[b];claims['b'+b]=c.uid?{name:c.name,uid:c.uid}:{name:c.name}}
+    base.child('board').set({
+      n:S.n,prizeCount:S.prizes.length,claims,permits:S.permits,
+      title:S.title||'',theme:THEMES[S.theme]?S.theme:'sunshine',
+      phase:S.started?'reveal':'open',
+      reveals:S.rev.map(r=>({prize:S.prizes[r.k],box:r.box,name:r.name,key:r.key||''}))
+    }).catch(e=>{$('liveTxt').textContent='Sync problem: '+e.message});
+  }
+
+  function draw(){
+    const c=S.order.length,n=S.prizes.length,done=S.started&&S.rev.length===n;
+    $('count').textContent=c;
+    $('countLbl').textContent=c===1?'question asked':'questions asked';
+    const ttl=S.title||'Ask a question, claim a box';
+    $('title').textContent=ttl;document.title=ttl;
+    $('sub').textContent=S.sub||`Every question earns a mystery box. ${n} ${n===1?'prize is':'prizes are'} hidden inside, and nobody sees which until the end.`;
+    applyTheme(S.theme);
+    const html=[];
+    for(let i=0;i<S.n;i++){
+      const who=S.claims[i]?.name, r=S.rev.find(x=>x.box===i);
+      if(r){html.push(`<button class="bx win" type="button" disabled><small>${esc(S.prizes[r.k])}</small><strong>${esc(r.name)}</strong></button>`);continue}
+      const cls=['bx'];if(who)cls.push('claimed');if(done)cls.push('dim');
+      html.push(`<button class="${cls.join(' ')}" type="button" data-i="${i}" ${who||S.started?'disabled':''} aria-label="Box ${i+1}${who?', claimed by '+esc(who):''}"><span class="num">${i+1}</span>${who?`<span class="tag">${esc(who)}</span>`:''}</button>`);
+    }
+    $('grid').innerHTML=html.join('');
+    const left=S.n-c;
+    $('note').textContent=S.started?(done?'All prizes revealed. Congratulations to the winners!':'Reveal in progress. Claims are closed.'):(left===0?'Every box is claimed. Use "Add 10 boxes" to keep going; the prizes get hidden again across all boxes.':`${left} unclaimed ${left===1?'box':'boxes'} left.${LIVE?' You can also click a box yourself for a student without a phone.':''}`);
+    $('undoBtn').disabled=!c||S.started;
+    $('moreBtn').disabled=S.started;
+    $('revealBtn').textContent=S.started?(done?'Show results again':'Continue reveal'):'Reveal the prizes';
+    $('revealBtn').disabled=!c;
+    drawPlayers();save();publish();
+  }
+
+  function drawPlayers(){
+    const ids=Object.keys(players).sort((a,b)=>String(players[a].name).localeCompare(String(players[b].name)));
+    $('pCount').textContent=ids.length?`(${ids.length})`:'';
+    $('players').innerHTML=ids.length?ids.map(id=>{
+      const nm=players[id].name, boxes=Object.values(S.claims).filter(c=>c.uid===id).length;
+      return `<span class="pl${S.permits[id]?' can':''}"><button type="button" data-p="${esc(id)}" aria-pressed="${!!S.permits[id]}">${esc(nm)}${boxes?`<em>×${boxes}</em>`:''}</button><button type="button" class="x" data-kick="${esc(id)}" aria-label="Remove ${esc(nm)}">×</button></span>`
+    }).join(''):'<p class="hint">No one has joined yet.</p>';
+  }
+
+  function syncSetup(){$('nBoxes').value=S.n;$('prizeList').value=S.prizes.join('\n');$('unique').checked=S.unique;$('evTitle').value=S.title||'';$('evSub').value=S.sub||'';swatches()}
+
+  function askName(i){
+    pend=i;
+    const names=[...new Set(Object.values(S.claims).map(c=>c.name))].sort();
+    open(`<h2>Box ${i+1}</h2><p>Who asked the question?</p>
+    <input id="who" list="names" autocomplete="off" placeholder="Student name" maxlength="40">
+    <datalist id="names">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="acts"><button class="btn go" id="ok" type="button">Claim box</button><button class="btn" id="cancel" type="button">Cancel</button></div>`);
+  }
+  function claimManual(){
+    const v=($('who')?.value||'').trim();
+    if(!v||pend===null){$('who')?.focus();return}
+    S.claims[pend]={name:v};S.order.push(pend);pend=null;close();draw();
+  }
+
+  const nextK=()=>S.prizes.length-1-S.rev.length;
+  function confirmReveal(){
+    if(S.started){S.rev.length===S.prizes.length?summary():stage();return}
+    open(`<h2>Ready to open the boxes?</h2><p>${S.order.length} boxes claimed. Claims close once the reveal starts.</p>
+    <div class="acts"><button class="btn go" id="startRev" type="button">Start the reveal</button><button class="btn" id="cancel" type="button">Not yet</button></div>`);
+  }
+  function stage(){
+    const k=nextK();
+    open(`<p class="small">${S.rev.length+1} of ${S.prizes.length}</p><h2>${esc(S.prizes[k])}</h2>
+    <div class="gift">?</div><div class="acts"><button class="btn go" id="openBox" type="button">Open the box</button></div>`,true);
+  }
+  function pick(){
+    const k=nextK(), b=S.slots[k], c=S.claims[b], won=S.rev.map(r=>r.key);
+    let box=b, name=c?.name, key=c?keyOf(c):'', why='';
+    if(!c||(S.unique&&won.includes(key))){
+      why=!c?`Box ${b+1} wasn't claimed, so this prize went to a lucky draw.`:`Box ${b+1} belonged to ${c.name}, who already won, so this prize went to a lucky draw.`;
+      const taken=S.rev.map(r=>r.box);
+      const pool=S.order.filter(i=>!taken.includes(i)&&!(S.unique&&won.includes(keyOf(S.claims[i]))));
+      if(!pool.length){box=-1;name='No eligible boxes left';key=''}
+      else{box=pool[Math.floor(Math.random()*pool.length)];name=S.claims[box].name;key=keyOf(S.claims[box])}
+    }
+    const g=card.querySelector('.gift');g.classList.add('shake');
+    $('openBox').disabled=true;
+    setTimeout(()=>{
+      S.rev.push({k,box,name,key,why});draw();
+      const last=S.rev.length===S.prizes.length;
+      open(`<p class="small">${S.rev.length} of ${S.prizes.length}</p><h2>${esc(S.prizes[k])}</h2>
+      <p>${box>=0?'Box '+(box+1):''}</p><div class="big">${esc(name)}</div>${why?`<p class="small">${esc(why)}</p>`:''}
+      <div class="acts"><button class="btn go" id="${last?'sum':'nextP'}" type="button">${last?'See all winners':'Next prize'}</button></div>`,true);
+    },1800);
+  }
+  function summary(){
+    open(`<h2>Our winners</h2>${[...S.rev].reverse().map(r=>`<p><b>${esc(S.prizes[r.k])}:</b> ${esc(r.name)}</p>`).join('')}
+    <p class="small">Thanks to everyone who asked a question!</p><div class="acts"><button class="btn go" id="cancel" type="button">Close</button></div>`);
+  }
+
+  function joinUrl(){return location.origin+location.pathname+'?g='+S.code}
+  function showQR(){
+    $('codeTxt').textContent=S.code;$('linkTxt').textContent=joinUrl();
+    $('qr').innerHTML='';
+    if(typeof QRCode!=='undefined')new QRCode($('qr'),{text:joinUrl(),width:200,height:200});
+  }
+
+  // events
+  $('grid').addEventListener('click',e=>{const b=e.target.closest('.bx[data-i]');if(b&&!b.disabled)askName(+b.dataset.i)});
+  $('players').addEventListener('click',e=>{
+    const p=e.target.closest('[data-p]'),k=e.target.closest('[data-kick]');
+    if(p&&!S.started){const id=p.dataset.p;if(S.permits[id])delete S.permits[id];else S.permits[id]=true;draw()}
+    if(k&&base){const id=k.dataset.kick;delete S.permits[id];base.child('players/'+id).remove();draw()}
+  });
+  card.addEventListener('click',e=>{
+    const id=e.target.id;
+    if(id==='ok')claimManual();
+    else if(id==='cancel')close();
+    else if(id==='startRev'){S.started=true;S.permits={};draw();stage()}
+    else if(id==='openBox')pick();
+    else if(id==='nextP')stage();
+    else if(id==='sum')summary();
+  });
+  card.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='who'){e.preventDefault();claimManual()}});
+  $('revealBtn').addEventListener('click',confirmReveal);
+  $('undoBtn').addEventListener('click',()=>{const i=S.order.pop();if(i!==undefined){const c=S.claims[i];delete S.claims[i];if(c?.uid&&players[c.uid])S.permits[c.uid]=true;draw()}});
+  $('moreBtn').addEventListener('click',()=>{S.n+=10;S.slots=shuffle([...Array(S.n).keys()]).slice(0,S.prizes.length);syncSetup();draw()});
+  $('bigQrBtn').addEventListener('click',()=>{
+    open(`<h2>Scan to join</h2><div id="bigQr"></div><p class="big" style="color:var(--deep)">${esc(S.code)}</p><p class="small" style="overflow-wrap:anywhere">${esc(joinUrl())}</p><div class="acts"><button class="btn go" id="cancel" type="button">Close</button></div>`);
+    if(typeof QRCode!=='undefined')new QRCode($('bigQr'),{text:joinUrl(),width:Math.min(420,innerWidth-90),height:Math.min(420,innerWidth-90)});
+  });
+  $('newBtn').addEventListener('click',()=>{
+    if(!armNew&&S.order.length){armNew=true;$('newBtn').textContent='Click again to clear all claims';setTimeout(()=>{armNew=false;$('newBtn').textContent='Start a new game'},4000);return}
+    armNew=false;$('newBtn').textContent='Start a new game';
+    const n=Math.max(3,Math.min(120,parseInt($('nBoxes').value,10)||30));
+    let prizes=$('prizeList').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,n);
+    if(!prizes.length)prizes=['Prize 1'];
+    S=Object.assign(fresh(n,prizes,$('unique').checked,S.code),look());syncSetup();draw();$('applyNote').textContent='';$('setup').open=false;
+  });
+
+  $('evTitle').addEventListener('input',e=>{S.title=e.target.value.trim();draw()});
+  $('evSub').addEventListener('input',e=>{S.sub=e.target.value.trim();draw()});
+  $('themes').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){S.theme=b.dataset.t;swatches();draw()}});
+  for(const id of ['nBoxes','prizeList','unique'])$(id).addEventListener('change',rebuildIfUnplayed);
+
+  syncSetup();draw();
+
+  if(!LIVE){
+    $('side').classList.add('hide');$('bigQrBtn').classList.add('hide');
+    document.querySelector('.main').style.gridTemplateColumns='minmax(0,1fr)';
+    return;
+  }
+  (async()=>{
+    try{await connect()}catch(e){$('liveTxt').textContent='Could not connect to Firebase: '+e.message;return}
+    let ok=false;
+    for(let t=0;t<6&&!ok;t++){
+      try{await db.ref('games/'+S.code+'/host').set(uid);ok=true}
+      catch(e){S.code=newCode();save()}
+    }
+    if(!ok){$('liveTxt').textContent='Could not create a game code. Check the database rules (see README).';return}
+    base=db.ref('games/'+S.code);
+    showQR();
+    base.child('players').on('value',s=>{
+      players=s.val()||{};
+      for(const id in S.permits)if(!players[id])delete S.permits[id];
+      drawPlayers();
+    });
+    const onReq=snap=>{
+      const rid=snap.key,v=snap.val()||{},b=Number(v.box);
+      if(S.permits[rid]&&!S.started&&Number.isInteger(b)&&b>=0&&b<S.n&&!S.claims[b]){
+        S.claims[b]={name:String(players[rid]?.name||'Student').slice(0,30),uid:rid};
+        S.order.push(b);delete S.permits[rid];draw();
+      }
+      snap.ref.remove();
+    };
+    base.child('requests').on('child_added',onReq);
+    base.child('requests').on('child_changed',onReq);
+    db.ref('.info/connected').on('value',s=>{$('liveTxt').textContent=s.val()?'Live: phones are connected.':'Reconnecting…'});
+    publish();
+  })();
+}
+
+/* =================================================== STUDENT */
+function player(){
+  $('player').classList.remove('hide');
+  const NK='mystery-boxes-name-'+GAME;
+  let base=null, board=null, joined=false, pending=null, msg='';
+  const st=$('pStatus');
+  if(!LIVE){$('playPanel').classList.remove('hide');st.textContent='This game is not set up for phones yet. Ask your professor.';return}
+
+  function render(){
+    if(!joined)return;
+    $('playPanel').classList.remove('hide');$('joinPanel').classList.add('hide');
+    if(board){applyTheme(board.theme);const t=board.title||'Mystery boxes';$('pTitle').textContent=t;document.title=t}
+    if(!board){st.className='status';st.textContent='Waiting for the game to start…';$('pGrid').innerHTML='';return}
+    const claims=board.claims||{}, can=!!(board.permits&&board.permits[uid])&&board.phase==='open';
+    const mine=[];for(const k in claims)if(claims[k].uid===uid)mine.push(+k.slice(1)+1);
+    mine.sort((a,b)=>a-b);
+    if(pending!==null){
+      const c=claims['b'+pending];
+      if(c&&c.uid===uid){msg=`You claimed box ${pending+1}!`;pending=null}
+      else if(c){msg=`Box ${pending+1} was just taken. Pick another one.`;pending=null}
+    }
+    const revs=board.reveals||[];
+    if(board.phase==='reveal'){
+      st.className='status';st.textContent=revs.length?'The prizes are being revealed!':'The reveal is about to start. Watch the screen!';
+    }else if(pending!==null){st.className='status';st.textContent=`Opening box ${pending+1}…`}
+    else if(can){st.className='status turn';st.textContent=(msg&&msg.includes('taken')?msg+' ':'')+'Your turn! Tap a box.'}
+    else{st.className='status';st.textContent=msg||'Ask a question to earn a pick.'}
+    $('pMine').textContent=mine.length?`Your ${mine.length===1?'box':'boxes'}: ${mine.join(', ')}`:'You have no boxes yet.';
+    const html=[];
+    for(let i=0;i<(board.n||0);i++){
+      const c=claims['b'+i], r=revs.find(x=>x.box===i);
+      if(r){html.push(`<button class="bx win" type="button" disabled><small>${esc(r.prize)}</small><strong>${esc(r.name)}</strong></button>`);continue}
+      const cls=['bx'];if(c)cls.push('claimed');if(c&&c.uid===uid)cls.push('mine');
+      html.push(`<button class="${cls.join(' ')}" type="button" data-i="${i}" ${c||!can||pending!==null?'disabled':''} aria-label="Box ${i+1}"><span class="num">${i+1}</span></button>`);
+    }
+    $('pGrid').innerHTML=html.join('');
+    $('pGrid').classList.toggle('pickable',can&&pending===null);
+    const rv=$('pRev');
+    if(revs.length){
+      const meWon=revs.filter(r=>r.key===uid);
+      rv.classList.remove('hide');
+      rv.innerHTML=(meWon.length?`<div class="won">You won ${esc(meWon.map(r=>r.prize).join(' and '))}!</div>`:'')+
+        `<h3 style="margin-top:8px">Winners so far</h3>`+revs.map(r=>`<p><b>${esc(r.prize)}:</b> ${esc(r.name)}</p>`).join('');
+    }else rv.classList.add('hide');
+  }
+
+  $('pGrid').addEventListener('click',e=>{
+    const b=e.target.closest('.bx[data-i]');if(!b||b.disabled||!base)return;
+    pending=+b.dataset.i;msg='';render();
+    base.child('requests/'+uid).set({box:pending,t:Date.now()}).catch(()=>{pending=null;msg='Could not send your pick. Try again.';render()});
+    setTimeout(()=>{if(pending!==null){pending=null;msg='No answer yet. If it is still your turn, tap a box again.';render()}},10000);
+  });
+
+  async function join(){
+    const v=$('myName').value.trim().slice(0,30);
+    if(!v){$('myName').focus();return}
+    $('joinBtn').disabled=true;
+    try{await base.child('players/'+uid).set({name:v});try{localStorage.setItem(NK,v)}catch(e){}joined=true;render()}
+    catch(e){$('joinErr').textContent='Could not join: '+e.message}
+    $('joinBtn').disabled=false;
+  }
+  $('joinBtn').addEventListener('click',join);
+  $('myName').addEventListener('keydown',e=>{if(e.key==='Enter')join()});
+
+  (async()=>{
+    try{await connect()}catch(e){$('playPanel').classList.remove('hide');st.textContent='Could not connect. Check your internet and reload.';return}
+    base=db.ref('games/'+GAME);
+    let saved='';try{saved=localStorage.getItem(NK)||''}catch(e){}
+    base.child('players/'+uid).on('value',s=>{
+      if(s.exists()){joined=true;render()}
+      else{
+        joined=false;$('playPanel').classList.add('hide');$('joinPanel').classList.remove('hide');
+        if(saved&&!$('myName').value)$('myName').value=saved;
+      }
+    });
+    base.child('board').on('value',s=>{board=s.val();render()});
+  })();
+}
+}
+</script>
+</body>
+</html>
